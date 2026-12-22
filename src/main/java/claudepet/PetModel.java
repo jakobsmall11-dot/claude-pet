@@ -16,13 +16,14 @@ public class PetModel {
     static final Identifier PLAIN = Identifier.fromNamespaceAndPath("claudepet", "plain");
     static Vec3 pos, old;
     static float yaw, step, oldStep, swing;
+    static boolean looking;
     private static boolean madeTexture;
 
     // runs 20 times a second: walk toward a spot behind the player
     static void tick(Minecraft mc) {
         if (mc.player == null) { pos = null; return; }
         Vec3 look = Vec3.directionFromRotation(0, mc.player.getYRot());
-        Vec3 target = mc.player.position().add(-look.x * 1.5 - look.z, 0, -look.z * 1.5 + look.x);
+        Vec3 target = mc.player.position().add(look.x * 2.8 + look.z * 1.2, 0, look.z * 2.8 - look.x * 1.2);
         if (pos == null || pos.distanceTo(target) > 12) pos = old = target;
         old = pos;
         oldStep = step;
@@ -33,7 +34,13 @@ public class PetModel {
         if (move > 0) {
             nx += d.x / flat * move;
             nz += d.z / flat * move;
+        }
+        double mx = mc.player.getX() - mc.player.xo, mz = mc.player.getZ() - mc.player.zo;
+        looking = mx * mx + mz * mz < 0.001; // you stopped
+        if (move > 0 && !looking) {
             yaw = (float) Math.toDegrees(Math.atan2(d.x, d.z));
+        } else {
+            yaw = (float) Math.toDegrees(Math.atan2(mc.player.getX() - nx, mc.player.getZ() - nz));
         }
         pos = new Vec3(nx, pos.y + d.y * 0.4, nz);
         step += (float) move * 5;
@@ -41,8 +48,10 @@ public class PetModel {
     }
 
     static void render(WorldRenderContext context) {
-        if (pos == null || PetMod.config.offhand) return;
         Minecraft mc = Minecraft.getInstance();
+        if (pos == null || mc.player == null) return;
+        boolean held = PetMod.config.offhand;
+        if (held && (!mc.options.getCameraType().isFirstPerson() || !mc.player.getOffhandItem().isEmpty())) return;
         if (!madeTexture) {
             NativeImage img = new NativeImage(1, 1, false);
             img.setPixel(0, 0, 0xFFD97757);
@@ -51,13 +60,36 @@ public class PetModel {
         }
         float t = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         Vec3 p = old.lerp(pos, t).subtract(context.worldState().cameraRenderState.pos);
-        float angle = (float) Math.sin(oldStep + (step - oldStep) * t) * 40 * swing;
+        float angle = held ? 0 : (float) Math.sin(oldStep + (step - oldStep) * t) * 40 * swing;
+        float facing = yaw;
+        if (held) { // sit in the bottom left of the view, where the off hand is
+            var cam = mc.gameRenderer.getMainCamera();
+            Vec3 forward = Vec3.directionFromRotation(cam.xRot(), cam.yRot());
+            Vec3 left = Vec3.directionFromRotation(0, cam.yRot() - 90);
+            Vec3 up = Vec3.directionFromRotation(cam.xRot() - 90, cam.yRot());
+            p = forward.scale(0.7).add(left.scale(0.45)).add(up.scale(-0.4));
+            facing = 180 - cam.yRot() + 25;
+        }
+
+        // skipping: a little hop for each step
+        float hop = held ? 0 : (float) Math.abs(Math.sin((oldStep + (step - oldStep) * t) * 0.5)) * 0.35f * swing;
+        // tip the body up or down so the eyes point at yours
+        float tilt = 0;
+        if (!held && looking) {
+            Vec3 eyes = mc.player.getEyePosition(t).subtract(old.lerp(pos, t).add(0, 0.55, 0));
+            tilt = (float) -Math.toDegrees(Math.atan2(eyes.y, Math.sqrt(eyes.x * eyes.x + eyes.z * eyes.z)));
+        }
 
         PoseStack m = context.matrices();
         m.pushPose();
-        m.translate(p.x, p.y, p.z);
-        m.mulPose(Axis.YP.rotationDegrees(yaw));
+        m.translate(p.x, p.y + hop, p.z);
+        m.mulPose(Axis.YP.rotationDegrees(facing));
+        if (held) m.scale(0.28f, 0.28f, 0.28f);
 
+        m.pushPose();
+        m.translate(0, 0.5f, 0);
+        m.mulPose(Axis.XP.rotationDegrees(tilt));
+        m.translate(0, -0.5f, 0);
         // body (your picture goes on every side if you added one)
         Identifier body = PetMod.hasSkin ? PetMod.SKIN : PLAIN;
         box(context, body, -0.25f, 0.25f, -0.25f, 0.25f, 0.75f, 0.25f);
@@ -65,6 +97,7 @@ public class PetModel {
             box(context, null, -0.14f, 0.52f, 0.25f, -0.07f, 0.66f, 0.26f);
             box(context, null, 0.07f, 0.52f, 0.25f, 0.14f, 0.66f, 0.26f);
         }
+        m.popPose();
         // two legs that swing
         for (int side = -1; side <= 1; side += 2) {
             m.pushPose();

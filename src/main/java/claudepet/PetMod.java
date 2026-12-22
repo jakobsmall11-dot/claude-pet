@@ -8,13 +8,9 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -60,7 +56,6 @@ public class PetMod implements ClientModInitializer {
 
         WorldRenderEvents.AFTER_ENTITIES.register(PetModel::render);
 
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("claudepet", "pet"), PetMod::draw);
 
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             if (!hasSkin && Files.exists(DIR.resolve("skin.png")) && mc.getTextureManager() != null) loadSkin();
@@ -102,24 +97,5 @@ public class PetMod implements ClientModInitializer {
             Minecraft.getInstance().getTextureManager().register(SKIN, new DynamicTexture(() -> "claudepet", image));
             hasSkin = true;
         } catch (Exception e) { say("Could not load the saved skin"); }
-    }
-
-    static void draw(GuiGraphics g, DeltaTracker delta) {
-        Minecraft mc = Minecraft.getInstance();
-        // only the off hand version is flat; the walking pet is drawn by PetModel
-        if (mc.player != null && config.offhand && mc.options.getCameraType().isFirstPerson()
-                && mc.player.getOffhandItem().isEmpty())
-            icon(g, g.guiWidth() / 6 - 32, g.guiHeight() - 70, 64);
-    }
-
-    static void icon(GuiGraphics g, int x, int y, int size) {
-        if (hasSkin) {
-            g.blit(RenderPipelines.GUI_TEXTURED, SKIN, x, y, 0, 0, size, size, 64, 64, 64, 64);
-        } else { // default look: orange blob with eyes
-            g.fill(x, y, x + size, y + size, 0xFFD97757);
-            int e = Math.max(2, size / 8);
-            g.fill(x + size / 4, y + size / 3, x + size / 4 + e, y + size / 3 + e * 2, 0xFF000000);
-            g.fill(x + size * 3 / 4 - e, y + size / 3, x + size * 3 / 4, y + size / 3 + e * 2, 0xFF000000);
-        }
     }
 }
