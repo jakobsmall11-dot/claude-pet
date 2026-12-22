@@ -19,7 +19,7 @@ public class PetModel {
     static boolean looking;
     private static boolean madeTexture;
 
-    // runs 20 times a second: walk toward a spot behind the player
+    // runs 20 times a second: move toward a spot in front of the player
     static void tick(Minecraft mc) {
         if (mc.player == null) { pos = null; return; }
         Vec3 look = Vec3.directionFromRotation(0, mc.player.getYRot());
@@ -67,7 +67,7 @@ public class PetModel {
             Vec3 forward = Vec3.directionFromRotation(cam.xRot(), cam.yRot());
             Vec3 left = Vec3.directionFromRotation(0, cam.yRot() - 90);
             Vec3 up = Vec3.directionFromRotation(cam.xRot() - 90, cam.yRot());
-            p = forward.scale(0.7).add(left.scale(0.45)).add(up.scale(-0.4));
+            p = forward.scale(0.7).add(left.scale(0.55)).add(up.scale(-0.46));
             facing = 180 - cam.yRot() + 25;
         }
 
@@ -84,7 +84,7 @@ public class PetModel {
         m.pushPose();
         m.translate(p.x, p.y + hop, p.z);
         m.mulPose(Axis.YP.rotationDegrees(facing));
-        if (held) m.scale(0.28f, 0.28f, 0.28f);
+        if (held) m.scale(0.45f, 0.45f, 0.45f);
 
         m.pushPose();
         m.translate(0, 0.5f, 0);
