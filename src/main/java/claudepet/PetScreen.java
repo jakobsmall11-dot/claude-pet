@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -31,8 +32,18 @@ public class PetScreen extends Screen {
             }
             @Override protected void applyValue() { c.volume = value; }
         });
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("Remove skin"), b -> removeSkin())
                 .bounds(x, y + 96, 200, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
+                .bounds(x, y + 120, 200, 20).build());
+    }
+
+    private static void removeSkin() {
+        try {
+            Files.deleteIfExists(PetMod.DIR.resolve("skin.png"));
+            PetMod.hasSkin = false;
+            PetMod.say("Skin removed");
+        } catch (Exception e) { PetMod.say("Could not remove the skin"); }
     }
 
     private static Component label(String name, boolean on) {
