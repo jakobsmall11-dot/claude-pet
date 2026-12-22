@@ -36,12 +36,12 @@ public class Brain {
             ProcessBuilder pb;
             if (os.contains("win")) {
                 pb = new ProcessBuilder("powershell", "-NoProfile", "-Command",
-                        "Add-Type -AssemblyName System.Speech;"
+                        "Add-Type -AssemblyName System.Speech; [Console]::InputEncoding=[Text.Encoding]::UTF8;"
                         + "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Volume=" + (int) (v * 100)
                         + "; $s.Speak([Console]::In.ReadToEnd())");
             } else if (os.contains("mac")) {
                 pb = new ProcessBuilder("say", "-f", "-");
-                text = "[[volm " + String.format(Locale.ROOT, "%.2f", v) + "]] " + text;
+                text = "[[volm " + String.format(Locale.ROOT, "%.2f", v) + "]] " + text.replace("[[", "");
             } else {
                 pb = new ProcessBuilder("espeak", "-a", String.valueOf((int) (v * 200)), "--stdin");
             }

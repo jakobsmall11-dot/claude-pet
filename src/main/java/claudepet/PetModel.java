@@ -19,7 +19,7 @@ public class PetModel {
     static boolean looking;
     private static boolean madeTexture;
 
-    // runs 20 times a second: move toward a spot in front of the player
+    // runs 20 times a second: walk toward a spot behind the player
     static void tick(Minecraft mc) {
         if (mc.player == null) { pos = null; return; }
         Vec3 look = Vec3.directionFromRotation(0, mc.player.getYRot());
