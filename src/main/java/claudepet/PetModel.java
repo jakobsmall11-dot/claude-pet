@@ -1,0 +1,101 @@
+package claudepet;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
+
+public class PetModel {
+    static final Identifier PLAIN = Identifier.fromNamespaceAndPath("claudepet", "plain");
+    static Vec3 pos, old;
+    static float yaw, step, oldStep, swing;
+    private static boolean madeTexture;
+
+    // runs 20 times a second: walk toward a spot behind the player
+    static void tick(Minecraft mc) {
+        if (mc.player == null) { pos = null; return; }
+        Vec3 look = Vec3.directionFromRotation(0, mc.player.getYRot());
+        Vec3 target = mc.player.position().add(-look.x * 1.5 - look.z, 0, -look.z * 1.5 + look.x);
+        if (pos == null || pos.distanceTo(target) > 12) pos = old = target;
+        old = pos;
+        oldStep = step;
+        Vec3 d = target.subtract(pos);
+        double flat = Math.sqrt(d.x * d.x + d.z * d.z);
+        double move = flat > 0.3 ? Math.min(flat * 0.25, 0.6) : 0;
+        double nx = pos.x, nz = pos.z;
+        if (move > 0) {
+            nx += d.x / flat * move;
+            nz += d.z / flat * move;
+            yaw = (float) Math.toDegrees(Math.atan2(d.x, d.z));
+        }
+        pos = new Vec3(nx, pos.y + d.y * 0.4, nz);
+        step += (float) move * 5;
+        swing = (float) Math.min(1, move * 6);
+    }
+
+    static void render(WorldRenderContext context) {
+        if (pos == null || PetMod.config.offhand) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (!madeTexture) {
+            NativeImage img = new NativeImage(1, 1, false);
+            img.setPixel(0, 0, 0xFFD97757);
+            mc.getTextureManager().register(PLAIN, new DynamicTexture(() -> "claudepet plain", img));
+            madeTexture = true;
+        }
+        float t = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        Vec3 p = old.lerp(pos, t).subtract(context.worldState().cameraRenderState.pos);
+        float angle = (float) Math.sin(oldStep + (step - oldStep) * t) * 40 * swing;
+
+        PoseStack m = context.matrices();
+        m.pushPose();
+        m.translate(p.x, p.y, p.z);
+        m.mulPose(Axis.YP.rotationDegrees(yaw));
+
+        // body (your picture goes on every side if you added one)
+        Identifier body = PetMod.hasSkin ? PetMod.SKIN : PLAIN;
+        box(context, body, -0.25f, 0.25f, -0.25f, 0.25f, 0.75f, 0.25f);
+        if (!PetMod.hasSkin) { // eyes (black)
+            box(context, null, -0.14f, 0.52f, 0.25f, -0.07f, 0.66f, 0.26f);
+            box(context, null, 0.07f, 0.52f, 0.25f, 0.14f, 0.66f, 0.26f);
+        }
+        // two legs that swing
+        for (int side = -1; side <= 1; side += 2) {
+            m.pushPose();
+            m.translate(side * 0.12f, 0.25f, 0);
+            m.mulPose(Axis.XP.rotationDegrees(angle * side));
+            box(context, PLAIN, -0.07f, -0.25f, -0.07f, 0.07f, 0, 0.07f);
+            m.popPose();
+        }
+        m.popPose();
+    }
+
+    // draws one textured box; a null texture means solid black
+    private static void box(WorldRenderContext context, Identifier texture,
+                            float x0, float y0, float z0, float x1, float y1, float z1) {
+        int color = texture == null ? 0xFF000000 : 0xFFFFFFFF;
+        VertexConsumer v = context.consumers().getBuffer(RenderTypes.entityCutoutNoCull(texture == null ? PLAIN : texture));
+        PoseStack.Pose pose = context.matrices().last();
+        face(v, pose, color, 0, 0, 1,  x0, y0, z1,  x1, y0, z1,  x1, y1, z1,  x0, y1, z1);
+        face(v, pose, color, 0, 0, -1, x1, y0, z0,  x0, y0, z0,  x0, y1, z0,  x1, y1, z0);
+        face(v, pose, color, 1, 0, 0,  x1, y0, z1,  x1, y0, z0,  x1, y1, z0,  x1, y1, z1);
+        face(v, pose, color, -1, 0, 0, x0, y0, z0,  x0, y0, z1,  x0, y1, z1,  x0, y1, z0);
+        face(v, pose, color, 0, 1, 0,  x0, y1, z1,  x1, y1, z1,  x1, y1, z0,  x0, y1, z0);
+        face(v, pose, color, 0, -1, 0, x0, y0, z0,  x1, y0, z0,  x1, y0, z1,  x0, y0, z1);
+    }
+
+    private static void face(VertexConsumer v, PoseStack.Pose pose, int color, float nx, float ny, float nz, float... c) {
+        float[] uv = {0, 1, 1, 1, 1, 0, 0, 0};
+        for (int i = 0; i < 4; i++) {
+            v.addVertex(pose, c[i * 3], c[i * 3 + 1], c[i * 3 + 2]).setColor(color)
+                    .setUv(uv[i * 2], uv[i * 2 + 1]).setOverlay(OverlayTexture.NO_OVERLAY)
+                    .setLight(0xF000F0).setNormal(pose, nx, ny, nz);
+        }
+    }
+}

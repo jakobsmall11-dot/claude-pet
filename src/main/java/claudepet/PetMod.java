@@ -7,6 +7,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.DeltaTracker;
@@ -17,7 +18,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.phys.Vec3;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -36,7 +36,6 @@ public class PetMod implements ClientModInitializer {
     static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("claudepet");
     static final Identifier SKIN = Identifier.fromNamespaceAndPath("claudepet", "skin");
     static boolean hasSkin;
-    static Vec3 pet;
 
     @Override
     public void onInitializeClient() {
@@ -48,12 +47,7 @@ public class PetMod implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (key.consumeClick()) mc.setScreen(new PetScreen());
-            if (mc.player == null) { pet = null; return; }
-            // float about 2 blocks behind and beside the player
-            Vec3 look = Vec3.directionFromRotation(0, mc.player.getYRot());
-            Vec3 target = mc.player.position().add(look.x * 1.5 - look.z * 1.2, 1.2, look.z * 1.5 + look.x * 1.2);
-            if (pet == null || pet.distanceTo(target) > 12) pet = target;
-            else pet = pet.lerp(target, 0.12);
+            PetModel.tick(mc);
         });
 
         // while talk mode is on, your chat goes to the pet and NOT to the server
@@ -63,6 +57,8 @@ public class PetMod implements ClientModInitializer {
             Brain.ask(message);
             return false;
         });
+
+        WorldRenderEvents.AFTER_ENTITIES.register(PetModel::render);
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("claudepet", "pet"), PetMod::draw);
 
@@ -110,19 +106,10 @@ public class PetMod implements ClientModInitializer {
 
     static void draw(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || pet == null) return;
-        int sw = g.guiWidth(), sh = g.guiHeight();
-        if (config.offhand) {
-            if (mc.options.getCameraType().isFirstPerson() && mc.player.getOffhandItem().isEmpty())
-                icon(g, sw / 6 - 32, sh - 70, 64);
-            return;
-        }
-        var cam = mc.gameRenderer.getMainCamera();
-        Vec3 to = pet.subtract(cam.position());
-        if (to.dot(Vec3.directionFromRotation(cam.xRot(), cam.yRot())) <= 0.2) return; // behind you
-        Vec3 p = mc.gameRenderer.projectPointToScreen(pet);
-        int size = (int) Math.max(12, Math.min(96, sh / (to.length() * 3)));
-        icon(g, (int) ((p.x + 1) / 2 * sw) - size / 2, (int) ((1 - p.y) / 2 * sh) - size / 2, size);
+        // only the off hand version is flat; the walking pet is drawn by PetModel
+        if (mc.player != null && config.offhand && mc.options.getCameraType().isFirstPerson()
+                && mc.player.getOffhandItem().isEmpty())
+            icon(g, g.guiWidth() / 6 - 32, g.guiHeight() - 70, 64);
     }
 
     static void icon(GuiGraphics g, int x, int y, int size) {
